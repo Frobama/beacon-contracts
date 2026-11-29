@@ -3,6 +3,7 @@ syntax = "proto3";
 package beacon.incidents.v1;
 
 import "beacon/common/v1/common.proto";
+import "beacon/incidents/v1/postmortems.proto";
 import "google/protobuf/timestamp.proto";
 
 // Fuente de verdad del ciclo de vida de los incidentes (gRPC).
@@ -17,6 +18,13 @@ service IncidentService {
   rpc ListIncidents(ListIncidentsRequest) returns (ListIncidentsResponse);
   rpc UpdateStatus(UpdateStatusRequest) returns (UpdateStatusResponse);
   rpc AddTimelineEntry(AddTimelineEntryRequest) returns (AddTimelineEntryResponse);
+  // Postmortems (Fase 4). Los implementa Incidentes; los consume el orquestador.
+  rpc GetPostmortem(GetPostmortemRequest) returns (GetPostmortemResponse);
+  rpc SavePostmortem(SavePostmortemRequest) returns (SavePostmortemResponse);
+  rpc PublishPostmortem(PublishPostmortemRequest) returns (PublishPostmortemResponse);
+  // Fase 4 opcional: aplicar la severidad sugerida por el MCP.
+  // Es una asignación explícita: puede subir o bajar la severidad.
+  rpc UpdateSeverity(UpdateSeverityRequest) returns (UpdateSeverityResponse);
 }
 
 enum TimelineEntryKind {
@@ -123,4 +131,14 @@ message AddTimelineEntryRequest {
 
 message AddTimelineEntryResponse {
   TimelineEntry entry = 1;
+}
+
+message UpdateSeverityRequest {
+  string id = 1;
+  beacon.common.v1.Severity severity = 2;
+  string actor = 3;
+}
+
+message UpdateSeverityResponse {
+  Incident incident = 1;
 }

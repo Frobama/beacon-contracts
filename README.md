@@ -9,9 +9,11 @@ Contratos compartidos de **Beacon**: definiciones Protobuf para gRPC y para los 
 | `proto/beacon/common/v1` | Enums compartidos (severidad, estados) |
 | `proto/beacon/alerts/v1` | gRPC `AlertService` |
 | `proto/beacon/incidents/v1` | gRPC `IncidentService` |
+| `proto/beacon/incidents/v1/postmortems.proto` | Postmortem y RPCs de Fase 4 |
 | `proto/beacon/notifications/v1` | Mensajes request/reply por NATS |
 | `proto/beacon/events/v1` | Eventos pub/sub por NATS |
 | `docs/nats-subjects.md` | Subjects, codificación y convenciones |
+| `docs/openapi/mcp.yaml` | Contrato REST del MCP (OpenAPI 3.1) |
 
 ## Cómo se consumen
 
@@ -27,6 +29,9 @@ make proto   # dentro de cada servicio
 | `beacon-alerts` | Go | gRPC servidor + cliente de Incidentes |
 | `beacon-incidents` | Java | gRPC servidor + eventos NATS |
 | `beacon-notifications` | C# | Eventos y mensajes NATS |
+
+`beacon-mcp` no consume Protobuf: implementa `docs/openapi/mcp.yaml` como un servidor
+REST sin estado y no genera stubs desde este repo.
 
 ## Desarrollo
 
@@ -44,18 +49,19 @@ Los tags son la fuente de verdad y **un consumidor nunca apunta a un tag que no 
 
 | Repo | `CONTRACTS_TAG` | Por qué |
 |---|---|---|
-| `beacon-incidents` | `v0.2.0` → `v0.3.0` | publica `incident.alert_attached`; el bump va en su PR de Fase 3 |
-| `beacon-backend` | `v0.2.0` → `v0.3.0` | mapea ese evento a las subscriptions de GraphQL; el bump va en su PR de Fase 3 |
-| `beacon-alerts` | `v0.2.0` | solo habla gRPC con Incidentes; no usa los eventos nuevos |
-| `beacon-notifications` | `v0.2.0` | usa `Team`, `ListTeams*` y `ListSchedules*` desde `v0.2.0` |
+| `beacon-incidents` | `v0.2.0` → `v0.4.0` | implementa postmortems y `UpdateSeverity` |
+| `beacon-backend` | `v0.1.0` → `v0.4.0` | cliente gRPC de postmortems y cliente REST del MCP |
+| `beacon-alerts` | `v0.2.0` | no usa postmortems ni el OpenAPI del MCP |
+| `beacon-notifications` | `v0.1.0` | solo genera stubs; no usa los mensajes nuevos |
 
-Al publicar `v0.3.0`, solo `beacon-incidents` y `beacon-backend` necesitan el bump.
-`beacon-alerts` y `beacon-notifications` pueden quedarse en `v0.2.0` porque no
-consumen `incident.alert_attached`.
+Al publicar `v0.4.0`, solo `beacon-incidents` y `beacon-backend` necesitan el bump.
+`beacon-incidents` y `beacon-backend` pueden saltar directo a `v0.4.0`: el tag es
+aditivo e incluye los cambios de `v0.2.0` y `v0.3.0`. `beacon-alerts` y
+`beacon-notifications` se quedan donde están.
 
 Para publicar una versión:
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```

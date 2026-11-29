@@ -1,0 +1,490 @@
+openapi: 3.1.0
+info:
+  title: Beacon MCP REST API
+  version: 0.4.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    Contrato compartido entre `beacon-backend` (cliente) y `beacon-mcp` (servidor).
+
+    El MCP es sin estado: recibe el contexto del incidente en cada petición y no
+    consulta bases de datos ni otros servicios. Las alertas y el timeline son
+    datos no confiables: se tratan como texto, nunca como instrucciones para un
+    LLM. El cuerpo completo de cada petición no puede superar 1 MiB.
+servers:
+  - url: http://localhost:8090
+    description: Desarrollo local
+tags:
+  - name: health
+    description: Probes de Kubernetes
+  - name: tools
+    description: Herramientas de análisis
+security:
+  - bearerAuth: []
+paths:
+  /livez:
+    get:
+      tags: [health]
+      operationId: livez
+      security: []
+      summary: Liveness
+      responses:
+        "200":
+          description: El proceso vive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+  /readyz:
+    get:
+      tags: [health]
+      operationId: readyz
+      security: []
+      summary: Readiness
+      responses:
+        "200":
+          description: Listo para recibir tráfico.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: Alguna dependencia opcional no está lista.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+  /v1/tools/correlate-alerts:
+    post:
+      tags: [tools]
+      operationId: correlateAlerts
+      summary: Agrupa alertas por servicio, cercanía temporal y etiquetas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalysisRequest"
+      responses:
+        "200":
+          description: Grupos de alertas correlacionadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrelateAlertsResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /v1/tools/suggest-severity:
+    post:
+      tags: [tools]
+      operationId: suggestSeverity
+      summary: Propone una severidad con justificación y confianza
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalysisRequest"
+      responses:
+        "200":
+          description: Severidad sugerida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeveritySuggestion"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /v1/tools/find-similar-incidents:
+    post:
+      tags: [tools]
+      operationId: findSimilarIncidents
+      summary: Ordena incidentes pasados por similitud e incluye su resolución
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalysisRequest"
+      responses:
+        "200":
+          description: Incidentes similares ordenados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FindSimilarIncidentsResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /v1/tools/draft-postmortem:
+    post:
+      tags: [tools]
+      operationId: draftPostmortem
+      summary: Genera un borrador de postmortem en Markdown
+      description: |
+        El Markdown debe incluir, en este orden: resumen, impacto, cronología,
+        causa raíz probable (marcada explícitamente como hipótesis), acciones
+        sugeridas y lecciones. El borrador es automático y requiere revisión
+        humana antes de publicarse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalysisRequest"
+      responses:
+        "200":
+          description: Borrador generado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftPostmortemResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "504": { $ref: "#/components/responses/Timeout" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token compartido `MCP_API_TOKEN`.
+  responses:
+    BadRequest:
+      description: Petición inválida.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Token ausente o inválido.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: El cuerpo supera 1 MiB.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: El cuerpo es válido como JSON pero no como contexto de incidente.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: Error interno del MCP.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Timeout:
+      description: El análisis superó el tiempo máximo.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+      additionalProperties: false
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, disabled, error]
+      additionalProperties: false
+    Severity:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, CRITICAL]
+    IncidentStatus:
+      type: string
+      enum: [TRIGGERED, ACKNOWLEDGED, MITIGATING, RESOLVED, POSTMORTEM]
+    TimelineKind:
+      type: string
+      enum:
+        - STATUS_CHANGED
+        - ALERT_ATTACHED
+        - NOTIFICATION_SENT
+        - ESCALATED
+        - RUNBOOK_EXECUTED
+        - MCP_ANALYSIS
+        - NOTE
+    IncidentContext:
+      type: object
+      required: [id, title, service, status, severity, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 500
+        service:
+          type: string
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        severity:
+          $ref: "#/components/schemas/Severity"
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: [string, "null"]
+          format: date-time
+      additionalProperties: false
+    AlertContext:
+      type: object
+      required:
+        - id
+        - title
+        - service
+        - severity
+        - labels
+        - raw_payload
+        - occurrences
+        - first_received_at
+        - last_received_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 500
+        service:
+          type: string
+          maxLength: 200
+        severity:
+          $ref: "#/components/schemas/Severity"
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        raw_payload:
+          type: string
+          maxLength: 8192
+          description: Payload original del webhook. Texto no confiable.
+        occurrences:
+          type: integer
+          minimum: 1
+        first_received_at:
+          type: string
+          format: date-time
+        last_received_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    TimelineEntryContext:
+      type: object
+      required: [kind, message, actor, created_at]
+      properties:
+        kind:
+          $ref: "#/components/schemas/TimelineKind"
+        message:
+          type: string
+          maxLength: 4000
+        actor:
+          type: string
+          maxLength: 200
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    SimilarIncident:
+      type: object
+      required: [id, title, service, severity, status, resolved_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 500
+        service:
+          type: string
+          maxLength: 200
+        severity:
+          $ref: "#/components/schemas/Severity"
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        resolved_at:
+          type: string
+          format: date-time
+        resolution_summary:
+          type: [string, "null"]
+          maxLength: 2000
+      additionalProperties: false
+    AnalysisRequest:
+      type: object
+      required: [incident, alerts, timeline]
+      properties:
+        incident:
+          $ref: "#/components/schemas/IncidentContext"
+        alerts:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AlertContext"
+        timeline:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/TimelineEntryContext"
+        similar_incidents:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/SimilarIncident"
+      additionalProperties: false
+      description: |
+        Contexto ensamblado por `beacon-backend`. Cada herramienta usa el
+        subconjunto que necesita; `similar_incidents` es opcional y lo llena el
+        backend con `ListIncidents` del mismo servicio ya resueltos.
+    AlertGroup:
+      type: object
+      required: [key, reason, alert_ids]
+      properties:
+        key:
+          type: string
+          maxLength: 200
+        reason:
+          type: string
+          maxLength: 500
+        service:
+          type: [string, "null"]
+          maxLength: 200
+        alert_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        window_start:
+          type: [string, "null"]
+          format: date-time
+        window_end:
+          type: [string, "null"]
+          format: date-time
+      additionalProperties: false
+    CorrelateAlertsResponse:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertGroup"
+      additionalProperties: false
+    SeveritySuggestion:
+      type: object
+      required: [severity, justification, confidence]
+      properties:
+        severity:
+          $ref: "#/components/schemas/Severity"
+        justification:
+          type: string
+          maxLength: 2000
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+      additionalProperties: false
+    SimilarIncidentMatch:
+      type: object
+      required: [incident_id, title, service, severity, similarity]
+      properties:
+        incident_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 500
+        service:
+          type: string
+          maxLength: 200
+        severity:
+          $ref: "#/components/schemas/Severity"
+        resolved_at:
+          type: [string, "null"]
+          format: date-time
+        similarity:
+          type: number
+          minimum: 0
+          maximum: 1
+        resolution_summary:
+          type: [string, "null"]
+          maxLength: 2000
+      additionalProperties: false
+    FindSimilarIncidentsResponse:
+      type: object
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/SimilarIncidentMatch"
+      additionalProperties: false
+    DraftPostmortemResponse:
+      type: object
+      required: [markdown, origin, model, generated_at]
+      properties:
+        markdown:
+          type: string
+          maxLength: 100000
+        origin:
+          type: string
+          enum: [mcp]
+        model:
+          type: string
+          maxLength: 100
+          description: "rules o el identificador del modelo usado"
+        generated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_ARGUMENT
+            - UNAUTHORIZED
+            - PAYLOAD_TOO_LARGE
+            - UNPROCESSABLE
+            - INTERNAL
+            - TIMEOUT
+        message:
+          type: string
+      additionalProperties: false
+
