@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 jobs:
@@ -37,3 +37,12 @@ jobs:
           test -n "$(find gen-verify/java -name '*.java')"
           test -n "$(find gen-verify/csharp -name '*.cs')"
           test -n "$(find gen-verify/ts -name '*.ts')"
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint OpenAPI
+        run: npx --yes @redocly/cli@2.84.0 lint docs/openapi/mcp.yaml

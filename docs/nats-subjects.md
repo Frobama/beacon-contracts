@@ -10,11 +10,14 @@ Sin JetStream: usamos NATS core (pub/sub y request/reply). Los mensajes no se pe
 | `incident.acknowledged` | `IncidentAcknowledged` | Incidentes | Notificaciones, Orquestador |
 | `incident.resolved` | `IncidentResolved` | Incidentes | Notificaciones, Orquestador |
 | `incident.severity_changed` | `IncidentSeverityChanged` | Incidentes | Orquestador |
+| `incident.alert_attached` | `IncidentAlertAttached` | Incidentes | Orquestador |
 | `escalation.triggered` | `EscalationTriggered` | Notificaciones | Incidentes, Orquestador |
 | `notification.sent` | `NotificationSent` | Notificaciones | Incidentes, Orquestador |
 
 El orquestador escucha los eventos para alimentar las *subscriptions* de GraphQL.
 Incidentes escucha `escalation.triggered` y `notification.sent` para dejarlos en el timeline.
+`incident.alert_attached` se publica también cuando el incidente se abre a partir de una alerta,
+para que el dashboard tenga un evento coherente desde el primer momento.
 
 ## Comandos y consultas (request/reply)
 
@@ -24,6 +27,8 @@ Solo el orquestador hace requests; solo Notificaciones responde.
 |---|---|---|
 | `notifications.oncall.get` | `GetOnCallRequest` | `GetOnCallResponse` |
 | `notifications.policies.list` | `ListPoliciesRequest` | `ListPoliciesResponse` |
+| `notifications.schedules.list` | `ListSchedulesRequest` | `ListSchedulesResponse` |
+| `notifications.teams.list` | `ListTeamsRequest` | `ListTeamsResponse` |
 | `notifications.schedule.create` | `CreateScheduleRequest` | `CreateScheduleResponse` |
 
 Si Notificaciones corre con varias réplicas, todas se suscriben con el *queue group* `notifications` para que solo una atienda cada request.
@@ -52,4 +57,4 @@ El que hace la request debe revisar estos headers antes de decodificar el payloa
 
 ## Ruteo servicio → equipo
 
-El evento `incident.opened` trae el campo `service`. Notificaciones mantiene su propia configuración que mapea servicio a equipo de guardia.
+El evento `incident.opened` trae el campo `service`. Notificaciones mantiene su propia configuración que mapea servicio a equipo de guardia: primero busca un equipo que liste ese servicio exacto y, si no hay, usa el equipo marcado con `"*"`.

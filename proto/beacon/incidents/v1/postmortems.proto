@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package beacon.incidents.v1;
+
+import "beacon/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+// Estado editorial del postmortem.
+enum PostmortemStatus {
+  POSTMORTEM_STATUS_UNSPECIFIED = 0;
+  POSTMORTEM_STATUS_DRAFT = 1;
+  POSTMORTEM_STATUS_PUBLISHED = 2;
+}
+
+// Quién redactó el contenido.
+enum PostmortemOrigin {
+  POSTMORTEM_ORIGIN_UNSPECIFIED = 0;
+  POSTMORTEM_ORIGIN_MCP = 1;
+  POSTMORTEM_ORIGIN_HUMAN = 2;
+}
+
+// Un postmortem por incidente. `incident_id` es la clave.
+// El contenido es Markdown y puede haber sido generado por el MCP o escrito
+// por una persona; el origen lo distingue.
+message Postmortem {
+  string incident_id = 1;
+  string content_markdown = 2;
+  PostmortemStatus status = 3;
+  PostmortemOrigin origin = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  google.protobuf.Timestamp published_at = 7;
+  // Último actor que guardó o publicó.
+  string updated_by = 8;
+}
+
+message GetPostmortemRequest {
+  string incident_id = 1;
+}
+
+message GetPostmortemResponse {
+  Postmortem postmortem = 1;
+}
+
+// Upsert del borrador. Si no existe, lo crea en DRAFT. Si existe, actualiza
+// contenido, origen y updated_at; no cambia el estado.
+message SavePostmortemRequest {
+  string incident_id = 1;
+  string content_markdown = 2;
+  PostmortemOrigin origin = 3;
+  string actor = 4;
+}
+
+message SavePostmortemResponse {
+  Postmortem postmortem = 1;
+}
+
+// Publica el postmortem y mueve el incidente de RESOLVED a POSTMORTEM.
+// Publicar dos veces es idempotente. Si el incidente no está RESOLVED ni
+// POSTMORTEM, el servidor devuelve FAILED_PRECONDITION.
+message PublishPostmortemRequest {
+  string incident_id = 1;
+  string actor = 2;
+}
+
+message PublishPostmortemResponse {
+  Postmortem postmortem = 1;
+  // Estado del incidente tras publicar: INCIDENT_STATUS_POSTMORTEM.
+  beacon.common.v1.IncidentStatus incident_status = 2;
+}
