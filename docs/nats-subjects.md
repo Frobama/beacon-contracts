@@ -13,11 +13,20 @@ Sin JetStream: usamos NATS core (pub/sub y request/reply). Los mensajes no se pe
 | `incident.alert_attached` | `IncidentAlertAttached` | Incidentes | Orquestador |
 | `escalation.triggered` | `EscalationTriggered` | Notificaciones | Incidentes, Orquestador |
 | `notification.sent` | `NotificationSent` | Notificaciones | Incidentes, Orquestador |
+| `runbook.requested` | `RunbookRequested` | Incidentes | Orquestador, Notificaciones |
+| `runbook.approved` | `RunbookApproved` | Incidentes | Orquestador |
+| `runbook.rejected` | `RunbookRejected` | Incidentes | Orquestador |
+| `runbook.executed` | `RunbookExecuted` | Incidentes | Orquestador, Notificaciones |
 
 El orquestador escucha los eventos para alimentar las *subscriptions* de GraphQL.
 Incidentes escucha `escalation.triggered` y `notification.sent` para dejarlos en el timeline.
 `incident.alert_attached` se publica también cuando el incidente se abre a partir de una alerta,
 para que el dashboard tenga un evento coherente desde el primer momento.
+
+Los eventos `runbook.*` los publica Incidentes después del commit y los consume el
+orquestador para alimentar la *subscription* de ejecuciones y la cola de aprobaciones.
+`runbook.requested` y `runbook.executed` también los escucha Notificaciones (Fase 5B): el
+primero avisa que hay algo pendiente de aprobar y el segundo, el resultado final.
 
 ## Comandos y consultas (request/reply)
 

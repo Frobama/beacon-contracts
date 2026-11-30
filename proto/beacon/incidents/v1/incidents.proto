@@ -25,6 +25,16 @@ service IncidentService {
   // Fase 4 opcional: aplicar la severidad sugerida por el MCP.
   // Es una asignación explícita: puede subir o bajar la severidad.
   rpc UpdateSeverity(UpdateSeverityRequest) returns (UpdateSeverityResponse);
+  // Fase 5B: ejecuciones de runbooks. Incidentes es la fuente de verdad del
+  // estado; el orquestador solicita, aprueba y completa; el MCP ejecuta.
+  rpc CreateRunbookExecution(CreateRunbookExecutionRequest) returns (CreateRunbookExecutionResponse);
+  rpc GetRunbookExecution(GetRunbookExecutionRequest) returns (GetRunbookExecutionResponse);
+  rpc ListRunbookExecutions(ListRunbookExecutionsRequest) returns (ListRunbookExecutionsResponse);
+  rpc ApproveRunbookExecution(ApproveRunbookExecutionRequest) returns (ApproveRunbookExecutionResponse);
+  rpc RejectRunbookExecution(RejectRunbookExecutionRequest) returns (RejectRunbookExecutionResponse);
+  // Transición APROBADA -> EN_EJECUCIÓN atómica: solo una llamada puede ganar.
+  rpc StartRunbookExecution(StartRunbookExecutionRequest) returns (StartRunbookExecutionResponse);
+  rpc CompleteRunbookExecution(CompleteRunbookExecutionRequest) returns (CompleteRunbookExecutionResponse);
 }
 
 enum TimelineEntryKind {
@@ -141,4 +151,123 @@ message UpdateSeverityRequest {
 
 message UpdateSeverityResponse {
   Incident incident = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Fase 5B: ejecuciones de runbooks
+// ---------------------------------------------------------------------------
+
+// Riesgo del runbook, tomado del catálogo cerrado.
+enum RunbookRisk {
+  RUNBOOK_RISK_UNSPECIFIED = 0;
+  RUNBOOK_RISK_LOW = 1;
+  RUNBOOK_RISK_MEDIUM = 2;
+  RUNBOOK_RISK_HIGH = 3;
+}
+
+// Ciclo de vida de una ejecución:
+// PENDIENTE_APROBACIÓN -> APROBADA -> EN_EJECUCIÓN -> EXITOSA | FALLIDA
+// También puede terminar RECHAZADA o EXPIRADA.
+enum RunbookExecutionStatus {
+  RUNBOOK_EXECUTION_STATUS_UNSPECIFIED = 0;
+  RUNBOOK_EXECUTION_STATUS_PENDING_APPROVAL = 1;
+  RUNBOOK_EXECUTION_STATUS_APPROVED = 2;
+  RUNBOOK_EXECUTION_STATUS_RUNNING = 3;
+  RUNBOOK_EXECUTION_STATUS_SUCCEEDED = 4;
+  RUNBOOK_EXECUTION_STATUS_FAILED = 5;
+  RUNBOOK_EXECUTION_STATUS_REJECTED = 6;
+  RUNBOOK_EXECUTION_STATUS_EXPIRED = 7;
+}
+
+message RunbookExecution {
+  string id = 1;
+  string incident_id = 2;
+  string runbook_id = 3;
+  // Parámetros validados del catálogo (namespace, deployment, replicas, etc.).
+  map<string, string> params = 4;
+  RunbookRisk risk = 5;
+  RunbookExecutionStatus status = 6;
+  string requested_by = 7;
+  // Vacío hasta que se aprueba.
+  string approved_by = 8;
+  // Motivo del rechazo; vacío en los demás casos.
+  string reason = 9;
+  // Resumen del resultado estructurado devuelto por el MCP.
+  string result_summary = 10;
+  google.protobuf.Timestamp requested_at = 11;
+  google.protobuf.Timestamp approved_at = 12;
+  google.protobuf.Timestamp started_at = 13;
+  google.protobuf.Timestamp finished_at = 14;
+}
+
+message CreateRunbookExecutionRequest {
+  string incident_id = 1;
+  string runbook_id = 2;
+  map<string, string> params = 3;
+  RunbookRisk risk = 4;
+  string requested_by = 5;
+}
+
+message CreateRunbookExecutionResponse {
+  RunbookExecution execution = 1;
+}
+
+message GetRunbookExecutionRequest {
+  string id = 1;
+}
+
+message GetRunbookExecutionResponse {
+  RunbookExecution execution = 1;
+}
+
+message ListRunbookExecutionsRequest {
+  // Filtros opcionales: vacío / UNSPECIFIED significa "todos".
+  string incident_id = 1;
+  RunbookExecutionStatus status = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListRunbookExecutionsResponse {
+  repeated RunbookExecution executions = 1;
+  string next_page_token = 2;
+}
+
+message ApproveRunbookExecutionRequest {
+  string id = 1;
+  string approved_by = 2;
+}
+
+message ApproveRunbookExecutionResponse {
+  RunbookExecution execution = 1;
+}
+
+message RejectRunbookExecutionRequest {
+  string id = 1;
+  string rejected_by = 2;
+  string reason = 3;
+}
+
+message RejectRunbookExecutionResponse {
+  RunbookExecution execution = 1;
+}
+
+message StartRunbookExecutionRequest {
+  string id = 1;
+  string actor = 2;
+}
+
+message StartRunbookExecutionResponse {
+  RunbookExecution execution = 1;
+}
+
+message CompleteRunbookExecutionRequest {
+  string id = 1;
+  bool success = 2;
+  string result_summary = 3;
+  string actor = 4;
+}
+
+message CompleteRunbookExecutionResponse {
+  RunbookExecution execution = 1;
 }
